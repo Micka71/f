@@ -1,0 +1,535 @@
+﻿<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AcroMaster Expert - Galerie & Archivage</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&display=swap');
+        body { font-family: 'Inter', sans-serif; touch-action: none; overscroll-behavior: none; background: #0f172a; color: #f1f5f9; }
+        
+        .canvas-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; cursor: crosshair; }
+        .drawing-canvas { z-index: 30; }
+        
+        .checkbox-custom {
+            appearance: none;
+            width: 32px;
+            height: 32px;
+            border: 2px solid #334155;
+            border-radius: 10px;
+            background: #1e293b;
+            cursor: pointer;
+            position: relative;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .checkbox-custom:checked {
+            background: #6366f1;
+            border-color: #818cf8;
+            transform: scale(1.05);
+        }
+        .checkbox-custom:checked::after {
+            content: "✓";
+            color: white;
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            font-weight: 900;
+            font-size: 18px;
+        }
+        
+        .admin-active .admin-border { border-color: #f43f5e !important; box-shadow: 0 0 15px rgba(244, 63, 94, 0.2); }
+        
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+        .animate-shake { animation: shake 0.3s ease-in-out; }
+
+        /* Custom scrollbar for gallery */
+        .gallery-scroll::-webkit-scrollbar { width: 6px; }
+        .gallery-scroll::-webkit-scrollbar-track { background: #0f172a; }
+        .gallery-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col overflow-hidden">
+
+    <!-- BARRE DE NAVIGATION SUPÉRIEURE -->
+    <header class="bg-slate-900 border-b border-slate-800 px-6 py-4 flex items-center justify-between z-50 shadow-2xl">
+        <div class="flex items-center gap-4">
+            <div id="app-icon" class="bg-indigo-600 p-2.5 rounded-2xl transition-all duration-500">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+            </div>
+            <div>
+                <h1 class="font-black text-xl tracking-tighter uppercase leading-none italic">Acro<span class="text-indigo-500 transition-colors duration-500" id="brand-suffix">Master</span></h1>
+                <p id="role-label" class="text-[10px] text-slate-500 font-bold uppercase tracking-[0.2em] mt-1">Espace Élèves</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+            <!-- Bouton Galerie (Admin Uniquement) -->
+            <button id="gallery-btn" onclick="openGallery()" class="hidden p-3.5 rounded-2xl bg-amber-500 text-amber-950 font-black text-[10px] uppercase tracking-widest shadow-lg hover:bg-amber-400 transition-all">
+                Galerie
+            </button>
+
+            <!-- Sélecteur de Figure -->
+            <div class="flex items-center bg-slate-800 rounded-2xl p-1 border border-slate-700 shadow-inner">
+                <button onclick="changePage(-1)" id="btn-prev" class="p-2.5 text-slate-400 hover:text-white disabled:opacity-10 transition-all">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M15 19l-7-7 7-7" /></svg>
+                </button>
+                <div class="px-4 text-center min-w-[100px]">
+                    <span class="text-[10px] block text-slate-500 font-black uppercase tracking-widest text-xs">Figure</span>
+                    <span id="page-indicator" class="text-lg font-black leading-none">1 / 10</span>
+                </div>
+                <button onclick="changePage(1)" id="btn-next-nav" class="p-2.5 text-slate-400 hover:text-white disabled:opacity-10 transition-all">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M9 5l7 7-7 7" /></svg>
+                </button>
+            </div>
+
+            <!-- Bouton Admin -->
+            <button onclick="handleAdminClick()" id="admin-btn" class="p-3.5 rounded-2xl bg-slate-800 border border-slate-700 text-slate-400 hover:bg-slate-700 transition-all shadow-lg">
+                <svg xmlns="http://www.w3.org/2000/svg" id="lock-icon" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 00-2 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <main class="flex-1 flex flex-col md:flex-row p-4 gap-4 overflow-hidden">
+        
+        <!-- ZONE DE COMPARAISON VISUELLE -->
+        <div class="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 min-h-0">
+            
+            <!-- FIGURE DE RÉFÉRENCE (GAUCHE) -->
+            <div id="ref-card" class="relative bg-slate-900 rounded-[2.5rem] border-2 border-slate-800 overflow-hidden flex flex-col shadow-2xl transition-all duration-500">
+                <div class="absolute top-5 left-5 z-50 bg-slate-800/90 backdrop-blur px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest border border-slate-700 shadow-lg">Modèle Professeur</div>
+                
+                <label id="ref-placeholder" class="flex-1 flex flex-col items-center justify-center cursor-pointer p-10 text-center hover:bg-slate-800/30 transition-colors">
+                    <div class="w-20 h-20 bg-indigo-500/10 rounded-3xl flex items-center justify-center mb-5">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 text-indigo-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                        </svg>
+                    </div>
+                    <span id="ref-status-text" class="text-xs font-bold text-slate-500 uppercase tracking-widest">En attente du modèle...</span>
+                    <input type="file" id="ref-input" accept="image/*" class="hidden" onchange="processFile(this, 'ref')" disabled>
+                </label>
+                
+                <div id="ref-display" class="hidden relative flex-1 bg-black">
+                    <img id="ref-img" class="w-full h-full object-contain">
+                    <canvas id="ref-canvas" class="canvas-overlay drawing-canvas"></canvas>
+                    <button onclick="clearMedia('ref')" id="ref-delete-btn" class="hidden absolute top-5 right-5 z-50 bg-rose-600 text-white p-2.5 rounded-2xl shadow-xl hover:bg-rose-500 transition-transform active:scale-90">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12" /></svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- RÉALISATION ÉLÈVE (DROITE) -->
+            <div id="real-card" class="relative bg-slate-900 rounded-[2.5rem] border-2 border-slate-800 overflow-hidden flex flex-col shadow-2xl transition-all">
+                <div id="real-badge" class="absolute top-5 left-5 z-50 bg-emerald-500 px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest text-emerald-950 shadow-lg">Votre Réalisation</div>
+                
+                <label id="real-placeholder" class="flex-1 flex flex-col items-center justify-center cursor-pointer p-10 text-center hover:bg-slate-800/30 transition-colors">
+                    <div class="w-20 h-20 bg-emerald-500/10 rounded-3xl flex items-center justify-center mb-5">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-10 w-10 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                        </svg>
+                    </div>
+                    <span class="text-xs font-bold text-slate-500 uppercase tracking-widest">Prendre la photo</span>
+                    <input type="file" id="real-input" accept="image/*" capture="environment" class="hidden" onchange="processFile(this, 'real')">
+                </label>
+                
+                <div id="real-display" class="hidden relative flex-1 bg-black">
+                    <img id="real-img" class="w-full h-full object-contain">
+                    <canvas id="real-canvas" class="canvas-overlay drawing-canvas"></canvas>
+                    <button onclick="clearMedia('real')" id="real-delete-btn" class="absolute top-5 right-5 z-50 bg-slate-800/90 text-white p-2.5 rounded-2xl shadow-xl hover:bg-rose-600 transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- PANNEAU DE CONTRÔLE ET CRITÈRES -->
+        <div class="w-full md:w-80 flex flex-col gap-4">
+            
+            <!-- CHECKLIST -->
+            <div class="bg-slate-900 border border-slate-800 rounded-[2rem] p-6 shadow-xl relative overflow-hidden">
+                <div class="absolute top-0 right-0 w-24 h-24 bg-indigo-500/5 rounded-full -mr-10 -mt-10"></div>
+                <h3 class="text-[10px] font-black uppercase tracking-widest text-slate-500 mb-6 flex items-center gap-3">
+                    <span class="w-2 h-2 bg-indigo-500 rounded-full"></span>
+                    Critères de validation
+                </h3>
+                
+                <div class="space-y-3">
+                    <label class="group flex items-center justify-between p-4 bg-slate-800/40 rounded-2xl border border-slate-700/50 cursor-pointer hover:bg-slate-800 transition-all">
+                        <span class="text-[11px] font-bold text-slate-300 group-hover:text-white">Bras semblables</span>
+                        <input type="checkbox" class="checkbox-custom criteria-check" onchange="evaluateValidation()">
+                    </label>
+                    <label class="group flex items-center justify-between p-4 bg-slate-800/40 rounded-2xl border border-slate-700/50 cursor-pointer hover:bg-slate-800 transition-all">
+                        <span class="text-[11px] font-bold text-slate-300 group-hover:text-white">Jambes semblables</span>
+                        <input type="checkbox" class="checkbox-custom criteria-check" onchange="evaluateValidation()">
+                    </label>
+                    <label class="group flex items-center justify-between p-4 bg-slate-800/40 rounded-2xl border border-slate-700/50 cursor-pointer hover:bg-slate-800 transition-all">
+                        <span class="text-[11px] font-bold text-slate-300 group-hover:text-white">Alignement corps</span>
+                        <input type="checkbox" class="checkbox-custom criteria-check" onchange="evaluateValidation()">
+                    </label>
+                </div>
+            </div>
+
+            <!-- OUTILS ANALYSE -->
+            <div class="bg-slate-900 border border-slate-800 rounded-[2rem] p-6 flex flex-col gap-5">
+                <div class="flex items-center justify-between">
+                    <span class="text-[9px] font-black text-slate-500 uppercase tracking-[0.2em]">Outils de dessin</span>
+                    <div class="flex gap-2.5">
+                        <button onclick="setBrush('#f43f5e')" class="w-7 h-7 rounded-full bg-rose-500 border-2 border-white/20 active:scale-90 shadow-lg"></button>
+                        <button onclick="setBrush('#eab308')" class="w-7 h-7 rounded-full bg-yellow-500 border-2 border-white/20 active:scale-90 shadow-lg"></button>
+                        <button onclick="setBrush('#3b82f6')" class="w-7 h-7 rounded-full bg-blue-500 border-2 border-white/20 active:scale-90 shadow-lg"></button>
+                    </div>
+                </div>
+
+                <button onclick="clearAllDrawings()" class="py-3 bg-slate-800/80 hover:bg-slate-700 text-slate-400 text-[10px] font-black uppercase tracking-widest rounded-xl border border-slate-700 transition-colors">
+                    Effacer les traits
+                </button>
+
+                <button id="final-validate-btn" disabled onclick="saveAndNext()" class="w-full py-5 bg-slate-800 text-slate-600 cursor-not-allowed text-[11px] font-black uppercase tracking-[0.2em] rounded-2xl transition-all shadow-xl border border-slate-700">
+                    Figure suivante
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- MODAL AUTHENTIFICATION ADMIN -->
+    <div id="admin-modal" class="fixed inset-0 bg-slate-950/95 z-[100] hidden items-center justify-center p-6 backdrop-blur-xl">
+        <div class="bg-slate-900 border border-slate-800 rounded-[3rem] p-10 w-full max-w-sm shadow-2xl flex flex-col items-center">
+            <div class="w-20 h-20 bg-rose-500/10 rounded-full flex items-center justify-center mb-6">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-10 h-10 text-rose-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 00-2 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+            </div>
+            <h2 class="text-xl font-black uppercase tracking-tighter mb-2">Accès Enseignant</h2>
+            <p class="text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-10 text-center leading-relaxed">Saisissez le code pour configurer<br>ou voir les résultats</p>
+            
+            <input type="password" id="admin-input-code" placeholder="••••" maxlength="4" class="w-full bg-slate-950 border border-slate-800 rounded-3xl py-5 text-center text-3xl tracking-[0.6em] font-black focus:border-rose-500 focus:outline-none mb-8 text-white transition-all">
+            
+            <div class="grid grid-cols-2 gap-4 w-full">
+                <button onclick="closeAdminModal()" class="py-5 bg-slate-800 text-slate-400 text-[11px] font-black uppercase rounded-2xl hover:bg-slate-700 transition-colors">Retour</button>
+                <button onclick="validateAdminCode()" class="py-5 bg-rose-600 text-white text-[11px] font-black uppercase rounded-2xl shadow-lg shadow-rose-600/30 hover:bg-rose-500 transition-all">Entrer</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- GALERIE DES RÉSULTATS (ADMIN) -->
+    <div id="gallery-modal" class="fixed inset-0 bg-slate-950 z-[110] hidden flex-col p-6">
+        <header class="flex items-center justify-between mb-8 max-w-6xl mx-auto w-full">
+            <div>
+                <h2 class="text-3xl font-black italic uppercase tracking-tighter">Galerie <span class="text-amber-500">Réussites</span></h2>
+                <p class="text-slate-500 text-xs font-bold uppercase tracking-[0.3em] mt-1">Archive de la session en cours</p>
+            </div>
+            <button onclick="closeGallery()" class="p-4 bg-slate-800 rounded-2xl text-slate-400 hover:text-white transition-colors">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12" /></svg>
+            </button>
+        </header>
+
+        <div id="gallery-grid" class="flex-1 overflow-y-auto gallery-scroll grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl mx-auto w-full pb-10">
+            <!-- Injecté via JS -->
+        </div>
+    </div>
+
+    <script>
+        // --- ÉTAT GLOBAL ---
+        let isAdmin = false;
+        let currentPage = 1;
+        const totalPages = 10;
+        const MASTER_CODE = "1234";
+        
+        // Base de données locale de la session
+        let sessionData = {};
+        for(let i=1; i<=totalPages; i++) {
+            sessionData[i] = { ref: null, real: null, validated: false, criteria: [false, false, false] };
+        }
+
+        // --- GESTION ADMIN ---
+        function handleAdminClick() {
+            if (isAdmin) {
+                exitAdminMode();
+            } else {
+                document.getElementById('admin-modal').classList.replace('hidden', 'flex');
+                document.getElementById('admin-input-code').focus();
+            }
+        }
+
+        function closeAdminModal() {
+            document.getElementById('admin-modal').classList.replace('flex', 'hidden');
+            document.getElementById('admin-input-code').value = "";
+        }
+
+        function validateAdminCode() {
+            const codeInput = document.getElementById('admin-input-code');
+            if (codeInput.value === MASTER_CODE) {
+                enterAdminMode();
+                closeAdminModal();
+            } else {
+                codeInput.classList.add('animate-shake', 'border-rose-500');
+                setTimeout(() => codeInput.classList.remove('animate-shake', 'border-rose-500'), 400);
+                codeInput.value = "";
+            }
+        }
+
+        function enterAdminMode() {
+            isAdmin = true;
+            document.body.classList.add('admin-active');
+            document.getElementById('gallery-btn').classList.remove('hidden');
+            updateUITheme();
+        }
+
+        function exitAdminMode() {
+            isAdmin = false;
+            document.body.classList.remove('admin-active');
+            document.getElementById('gallery-btn').classList.add('hidden');
+            // REGLE : Retour automatique à la figure 1
+            currentPage = 1;
+            updateUITheme();
+            loadCurrentPage();
+        }
+
+        function updateUITheme() {
+            const btn = document.getElementById('admin-btn');
+            const icon = document.getElementById('lock-icon');
+            const role = document.getElementById('role-label');
+            const suffix = document.getElementById('brand-suffix');
+            const iconBg = document.getElementById('app-icon');
+            const refInput = document.getElementById('ref-input');
+            const refStatus = document.getElementById('ref-status-text');
+            const refCard = document.getElementById('ref-card');
+
+            if (isAdmin) {
+                btn.className = "p-3.5 rounded-2xl bg-rose-600 border border-rose-500 text-white shadow-xl shadow-rose-600/20";
+                icon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 00-2 2z" />';
+                role.innerText = "Mode Administration Professeur";
+                role.className = "text-[10px] text-rose-400 font-black uppercase tracking-[0.2em] mt-1";
+                suffix.className = "text-rose-500 font-black transition-colors duration-500";
+                iconBg.className = "bg-rose-600 p-2.5 rounded-2xl transition-colors duration-500";
+                refInput.disabled = false;
+                refStatus.innerText = "Cliquer pour charger le modèle";
+                refCard.classList.add('admin-border');
+            } else {
+                btn.className = "p-3.5 rounded-2xl bg-slate-800 border border-slate-700 text-slate-400 hover:bg-slate-700 transition-all shadow-lg";
+                icon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 00-2 2zm10-10V7a4 4 0 00-8 0v4h8z" />';
+                role.innerText = "Espace Élèves";
+                role.className = "text-[10px] text-slate-500 font-bold uppercase tracking-[0.2em] mt-1";
+                suffix.className = "text-indigo-500 font-black transition-colors duration-500";
+                iconBg.className = "bg-indigo-600 p-2.5 rounded-2xl transition-colors duration-500";
+                refInput.disabled = true;
+                refStatus.innerText = "En attente du modèle...";
+                refCard.classList.remove('admin-border');
+            }
+        }
+
+        // --- GALERIE ---
+        function openGallery() {
+            const grid = document.getElementById('gallery-grid');
+            grid.innerHTML = "";
+            
+            for(let i=1; i<=totalPages; i++) {
+                const data = sessionData[i];
+                const card = document.createElement('div');
+                card.className = "bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden p-4 flex flex-col gap-4 shadow-xl";
+                
+                const statusColor = data.validated ? 'emerald' : 'slate';
+                const statusText = data.validated ? 'Validée' : 'En cours / Vide';
+
+                card.innerHTML = `
+                    <div class="flex items-center justify-between">
+                        <span class="font-black italic uppercase tracking-tighter text-lg">Figure ${i}</span>
+                        <span class="px-3 py-1 bg-${statusColor}-500/10 text-${statusColor}-500 text-[9px] font-black uppercase tracking-widest rounded-full border border-${statusColor}-500/20">${statusText}</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 h-40">
+                        <div class="bg-black rounded-xl overflow-hidden relative">
+                            <span class="absolute top-1 left-1 bg-black/60 text-[7px] text-white px-1.5 py-0.5 rounded font-bold uppercase z-10">Réf</span>
+                            ${data.ref ? `<img src="${data.ref}" class="w-full h-full object-cover">` : `<div class="w-full h-full flex items-center justify-center text-slate-700 text-[10px] italic">Aucun modèle</div>`}
+                        </div>
+                        <div class="bg-black rounded-xl overflow-hidden relative">
+                            <span class="absolute top-1 left-1 bg-black/60 text-[7px] text-white px-1.5 py-0.5 rounded font-bold uppercase z-10">Réal</span>
+                            ${data.real ? `<img src="${data.real}" class="w-full h-full object-cover">` : `<div class="w-full h-full flex items-center justify-center text-slate-700 text-[10px] italic">Aucune photo</div>`}
+                        </div>
+                    </div>
+                    <div class="flex gap-1">
+                        ${data.criteria.map(c => `
+                            <div class="flex-1 h-1.5 rounded-full ${c ? 'bg-indigo-500' : 'bg-slate-800'}"></div>
+                        `).join('')}
+                    </div>
+                `;
+                grid.appendChild(card);
+            }
+            document.getElementById('gallery-modal').classList.replace('hidden', 'flex');
+        }
+
+        function closeGallery() {
+            document.getElementById('gallery-modal').classList.replace('flex', 'hidden');
+        }
+
+        // --- NAVIGATION FIGURES ---
+        function changePage(delta) {
+            const next = currentPage + delta;
+            
+            if (!isAdmin) {
+                if (delta < 0) return; 
+                if (!sessionData[currentPage].validated) return; 
+            }
+
+            if (next >= 1 && next <= totalPages) {
+                savePageData();
+                currentPage = next;
+                loadCurrentPage();
+            }
+        }
+
+        function savePageData() {
+            const checks = document.querySelectorAll('.criteria-check');
+            sessionData[currentPage].criteria = Array.from(checks).map(c => c.checked);
+        }
+
+        function loadCurrentPage() {
+            const data = sessionData[currentPage];
+            
+            document.getElementById('page-indicator').innerText = `${currentPage} / ${totalPages}`;
+            document.getElementById('btn-prev').disabled = (currentPage === 1 || !isAdmin);
+            
+            renderImage('ref', data.ref);
+            renderImage('real', data.real);
+            
+            const checks = document.querySelectorAll('.criteria-check');
+            checks.forEach((c, i) => {
+                c.checked = data.criteria[i];
+                c.disabled = (!isAdmin && data.validated);
+            });
+
+            document.getElementById('ref-delete-btn').classList.toggle('hidden', !isAdmin);
+            document.getElementById('real-delete-btn').classList.toggle('hidden', data.validated && !isAdmin);
+
+            clearAllDrawings();
+            evaluateValidation();
+        }
+
+        function renderImage(type, src) {
+            const display = document.getElementById(`${type}-display`);
+            const placeholder = document.getElementById(`${type}-placeholder`);
+            const img = document.getElementById(`${type}-img`);
+            
+            if (src) {
+                img.src = src;
+                display.classList.remove('hidden');
+                placeholder.classList.add('hidden');
+                img.onload = () => setupCanvas(`${type}-canvas`);
+            } else {
+                img.src = "";
+                display.classList.add('hidden');
+                placeholder.classList.remove('hidden');
+            }
+        }
+
+        // --- GESTION MEDIA ---
+        function processFile(input, type) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    sessionData[currentPage][type] = e.target.result;
+                    renderImage(type, e.target.result);
+                    evaluateValidation();
+                };
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        function clearMedia(type) {
+            sessionData[currentPage][type] = null;
+            if (type === 'real') {
+                sessionData[currentPage].validated = false;
+                sessionData[currentPage].criteria = [false, false, false];
+            }
+            loadCurrentPage();
+        }
+
+        // --- DESSIN ---
+        let brush = '#eab308';
+        let painting = false;
+
+        function setupCanvas(id) {
+            const canvas = document.getElementById(id);
+            const img = canvas.previousElementSibling;
+            const ratio = window.devicePixelRatio || 1;
+            canvas.width = img.clientWidth * ratio;
+            canvas.height = img.clientHeight * ratio;
+            const ctx = canvas.getContext('2d');
+            ctx.scale(ratio, ratio);
+
+            const getXY = (e) => {
+                const r = canvas.getBoundingClientRect();
+                const t = e.touches ? e.touches[0] : e;
+                return { x: t.clientX - r.left, y: t.clientY - r.top };
+            };
+
+            const start = (e) => { painting = true; ctx.beginPath(); const p = getXY(e); ctx.moveTo(p.x, p.y); };
+            const draw = (e) => { 
+                if (!painting) return; 
+                const p = getXY(e); 
+                ctx.lineTo(p.x, p.y); 
+                ctx.strokeStyle = brush; 
+                ctx.lineWidth = 4; 
+                ctx.lineCap = 'round'; 
+                ctx.stroke(); 
+            };
+            const end = () => painting = false;
+
+            canvas.onmousedown = start; canvas.onmousemove = draw; window.onmouseup = end;
+            canvas.ontouchstart = (e) => { e.preventDefault(); start(e); };
+            canvas.ontouchmove = (e) => { e.preventDefault(); draw(e); };
+            canvas.ontouchend = end;
+        }
+
+        function setBrush(c) { brush = c; }
+        
+        function clearAllDrawings() {
+            ['ref-canvas', 'real-canvas'].forEach(id => {
+                const c = document.getElementById(id);
+                if (c && c.getContext) c.getContext('2d').clearRect(0,0,c.width,c.height);
+            });
+        }
+
+        // --- LOGIQUE MÉTIER ---
+        function evaluateValidation() {
+            const checks = document.querySelectorAll('.criteria-check');
+            const allChecked = Array.from(checks).every(c => c.checked);
+            const hasRef = sessionData[currentPage].ref !== null;
+            const hasReal = sessionData[currentPage].real !== null;
+            const btn = document.getElementById('final-validate-btn');
+            const navNext = document.getElementById('btn-next-nav');
+
+            const isPageValid = allChecked && hasRef && hasReal;
+
+            if (isPageValid) {
+                btn.disabled = false;
+                btn.className = "w-full py-5 bg-indigo-600 text-white font-black uppercase tracking-[0.2em] rounded-2xl shadow-xl shadow-indigo-500/30 active:scale-95 border-none";
+            } else {
+                btn.disabled = true;
+                btn.className = "w-full py-5 bg-slate-800 text-slate-600 cursor-not-allowed text-[11px] font-black uppercase tracking-[0.2em] rounded-2xl shadow-lg border border-slate-700";
+            }
+
+            navNext.disabled = (!isAdmin && !sessionData[currentPage].validated) || (currentPage === totalPages);
+        }
+
+        function saveAndNext() {
+            sessionData[currentPage].validated = true;
+            savePageData();
+
+            if (currentPage < totalPages) {
+                changePage(1);
+            } else {
+                alert("Félicitations ! Toutes les figures ont été validées.");
+            }
+        }
+
+        window.onload = loadCurrentPage;
+    </script>
+</body>
+</html>
